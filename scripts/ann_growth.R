@@ -8,7 +8,8 @@ source("scripts/data_prep_eda.R")
 
 library(nnet)
 
-#growth is also NA in the 2 hidden cells
+#growth is NA in the 2 rows of 2023 that follow the hidden 2022 cells
+#(no 2022 value to compare with); same rows as the GLM and the SVM
 hotel.g <- hotel |> filter(!is.na(growth))
 nrow(hotel.g)        # 3116
 mean(hotel.g$growth) # 0.60: always guessing "growth" is right 60% of the time
@@ -108,6 +109,29 @@ predict_growth <- function(newdata) {
   X.new <- model.matrix(f.full, data = newdata)[, -1]
   as.vector(predict(ann.growth, newdata = scale01(X.new, X.full)))
 }
+
+#------------------------new years: train 2016-2023, test 2024-2025-------------
+
+#same split as the SVM time check
+train.t <- hotel.g$year <= 2023
+
+glm.t <- glm(growth ~ gdp_growth_origin + real_fx_index + rel_income +
+               visa_required + origin_group,
+             data = hotel.g[train.t, ], family = binomial)
+
+acc_ann_t <- function(X) {
+  Xtr <- X[train.t, ]
+  set.seed(10)
+  fit <- fit_ann(scale01(Xtr, Xtr), y[train.t], best.size)
+  mean((predict(fit, newdata = scale01(X[!train.t, ], Xtr)) > 0.5) == y[!train.t])
+}
+
+c(always_growth = mean(y[!train.t] == 1),
+  glm           = mean((predict(glm.t, hotel.g[!train.t, ], type = "response") > 0.5) ==
+                         y[!train.t]),
+  ann_econ      = acc_ann_t(X.econ),
+  ann_full      = acc_ann_t(X.full))
+#no network beats always guessing "growth" (0.64) for new years, as for the SVM
 
 #----------------------------interpretation------------------------------------
 

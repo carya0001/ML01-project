@@ -92,6 +92,31 @@ boxplot(cbind(rmse.ann, rmse.lm),
 best <- grid[which.min(cv.ann$mean_RMSE), ]
 best
 
+#------------------------new years: train 2016-2023, test 2024-2025-------------
+
+#same split as the GAM; random folds only test filling in a known year
+train.t <- hotel$year <= 2023
+X.tr.t  <- X[train.t, ]
+X.te.t  <- scale01(X[!train.t, ], X.tr.t)
+X.tr.t  <- scale01(X.tr.t, X.tr.t)
+
+#a network depends on its random start: 5 starts, mean RMSE
+rmse.time.ann <- sapply(1:5, function(s) {
+  set.seed(s)
+  fit <- fit_ann(X.tr.t, y[train.t], best$size, best$decay)
+  sqrt(mean((y[!train.t] - predict(fit, newdata = X.te.t))^2))
+})
+round(rmse.time.ann, 3)   # about 0.63 to 0.88, depending on the start
+mean(rmse.time.ann)       # about 0.74
+
+fit <- lm(log_arrivals ~ canton + origin_country + year + covid_period +
+            real_fx_index + gdp_growth_origin +
+            origin_group:real_fx_index + origin_group:covid_period +
+            canton:origin_group,
+          data = hotel[train.t, ])
+sqrt(mean((y[!train.t] - predict(fit, newdata = hotel[!train.t, ]))^2))   # LM 2: about 0.79
+#the network is still a bit better, but most of its CV gain (0.45 vs 0.81) is gone
+
 set.seed(10)
 ann.final <- fit_ann(X.s, y, best$size, best$decay)
 

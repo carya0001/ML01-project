@@ -990,7 +990,28 @@ best <- grid[which.min(colMeans(rmse.ann)), ]
 
 Without decay the network is unstable: some folds end in a poor solution, which gives a large spread in the test RMSE. With decay = 0.1 the results are stable, and the best network has `r best$size` hidden units with a test RMSE of `r round(min(colMeans(rmse.ann)), 2)`, against `r round(mean(rmse.lm.same), 2)` for the final LM. The difference between 10 and 15 hidden units is small compared with the spread over the folds, so a bigger network would not add much.
 
-### Final model and interpretation
+As for the GAM, random folds only test how well the network fills in a canton-market-year it has not seen. We therefore also fit on 2016-2023 and predict 2024-2025, with the same split as the GAM. A network depends on its random starting weights, so we fit it five times with different starts and report the mean.
+
+```{r ann-time, cache = TRUE}
+train.t <- hotel$year <= 2023
+X.tr.t  <- X[train.t, ]
+X.te.t  <- scale01(X[!train.t, ], X.tr.t)
+X.tr.t  <- scale01(X.tr.t, X.tr.t)
+
+rmse.time.ann <- sapply(1:5, function(s) {
+  set.seed(s)
+  fit <- fit_ann(X.tr.t, y[train.t], best$size, best$decay)
+  sqrt(mean((y[!train.t] - predict(fit, newdata = X.te.t))^2))
+})
+
+data.frame(model = c("ANN (mean of 5 starts)", "GAM 3", "LM 2"),
+           RMSE  = c(mean(rmse.time.ann), rmse.time.gam, rmse.time.lm)) |>
+  knitr::kable(digits = 3, caption = "Train 2016-2023, test 2024-2025: RMSE")
+```
+
+For new years the network's error rises from `r round(min(colMeans(rmse.ann)), 2)` to `r round(mean(rmse.time.ann), 2)`, and it depends on the start (from `r round(min(rmse.time.ann), 2)` to `r round(max(rmse.time.ann), 2)`). It is still `r ifelse(mean(rmse.time.ann) < rmse.time.lm, "ahead of", "behind")` LM 2 (`r round(rmse.time.lm, 2)`) and GAM 3 (`r round(rmse.time.gam, 2)`), but the large gain from the random folds mostly disappears. Like the GAM, the network is much better at describing the past ten years than at forecasting the next ones.
+
+### Interpretation
 
 ```{r ann-final, cache = TRUE}
 set.seed(10)
@@ -1002,18 +1023,6 @@ predict_ann <- function(newdata) {
   as.vector(predict(ann.final, newdata = scale01(X.new, X)))
 }
 ```
-
-```{r ann-fit, fig.height = 4}
-ggplot(data.frame(obs = y, pred = as.vector(predict(ann.final)),
-                  group = hotel$origin_group),
-       aes(obs, pred, colour = group)) +
-  geom_abline(linetype = 2, colour = "grey50") +
-  geom_point(alpha = 0.4, size = 1) +
-  scale_colour_manual(values = group_cols) +
-  labs(x = "Observed log(arrivals)", y = "Predicted log(arrivals)", colour = NULL)
-```
-
-The predictions follow the observed values closely for both near and far markets, with the largest errors for small markets (few arrivals), where a log difference is only a few guests.
 
 A network has no coefficients we can read. To interpret it, we change one input for every row, keep all the others as observed and average the change in the prediction. For the exchange rate we move each market by ±5 index points around its own value, so the network is not asked about values a market never had. The effects are shown as % change in arrivals, in the same way as for the LM.
 
@@ -1042,11 +1051,25 @@ knitr::kable(ann.effects, digits = 1,
              caption = "ANN: average % change in arrivals, near and far markets")
 ```
 
-The network gives the same picture as the LM. Covid hit far markets much harder than near markets (`r round(ann.effects["during covid", "far"])` % against `r round(ann.effects["during covid", "near"])` % during covid). Near markets have almost recovered (`r round(ann.effects["post covid", "near"])` %), while far markets are still clearly below the pre-covid level (`r round(ann.effects["post covid", "far"])` %). For the agency this means that far markets are where most of the lost demand still is.
+The network agrees with the LM on the pattern: covid hit far markets much harder than near markets (`r round(ann.effects["during covid", "far"])` % against `r round(ann.effects["during covid", "near"])` % during covid), and after covid far markets are still much further below the pre-covid level than near markets (`r round(ann.effects["post covid", "far"])` % against `r round(ann.effects["post covid", "near"])` %). The sizes are different, however, especially for near markets after covid, where LM 2 gives `r round(effects["Post covid, near markets", 2])` %. In LM 2 the covid periods are shifts away from a straight yearly trend of about `r round(effects["Year (+1)", 2])` % per year. The network has no straight trend: it can bend the effect of `year` itself, so part of the covid drop and recovery is carried by `year` and not by `covid_period`. Setting a pre-covid row to "post" is also a combination the network never saw. We therefore read the network's covid effects for the difference between near and far markets, not for their exact size. For the agency, both models say that far markets are where most of the lost demand still is.
 
-The exchange-rate effect is `r round(ann.effects["fx index +1", "near"], 1)` % (near) and `r round(ann.effects["fx index +1", "far"], 1)` % (far) per index point. It is negative, as in the LM, where it was not significant: a stronger origin currency does not bring more visitors. Within a market the exchange rate moves together with other things over time, such as covid and travel trends, so we read this as an association and not as a price effect.
+The exchange-rate effect is `r round(ann.effects["fx index +1", "near"], 1)` % (near) and `r round(ann.effects["fx index +1", "far"], 1)` % (far) per index point. It is negative, as in the LM, where it was not significant: a stronger origin currency does not bring more visitors. The GAM instead found a modest rising curve for far markets, but noted that it may reflect the slow post-covid recovery of markets whose currencies lost value. Within a market the exchange rate moves together with other things over time, such as covid and travel trends, so none of the three models gives a clear price effect, and we read the exchange rate as an association only.
 
-The network predicts much better than the LM, but it cannot give confidence intervals or p-values, and its effects depend on the random starting weights. We therefore use it to check the LM's conclusions and for prediction, and the LM to explain the effects.
+### Model checks
+
+```{r ann-fit, fig.height = 4}
+ggplot(data.frame(obs = y, pred = as.vector(predict(ann.final)),
+                  group = hotel$origin_group),
+       aes(obs, pred, colour = group)) +
+  geom_abline(linetype = 2, colour = "grey50") +
+  geom_point(alpha = 0.4, size = 1) +
+  scale_colour_manual(values = group_cols) +
+  labs(x = "Observed log(arrivals)", y = "Predicted log(arrivals)", colour = NULL)
+```
+
+The predictions follow the observed values closely for both near and far markets, with the largest errors for small markets (few arrivals), where a log difference is only a few guests. As in the LM and the GAM, the rows with zero arrivals are the hardest to predict.
+
+The network fits the past ten years much better than the LM, but it cannot give confidence intervals or p-values, its effects depend on the random starting weights, and its advantage shrinks for new years. We therefore use it to check the LM's conclusions, and the LM to explain the effects.
 
 ### Growth: a neural network for classification
 
@@ -1058,7 +1081,7 @@ We use two sets of inputs:
 - **full**: the same economic predictors plus where (`canton`, `origin_country`) and when (`year`, `covid_period`). `origin_group` is left out here because it is fixed per country.
 
 ```{r annG-prep}
-hotel.g <- hotel |> filter(!is.na(growth))   # growth is NA in the 2 hidden cells
+hotel.g <- hotel |> filter(!is.na(growth))   # same rows as the GLM and the SVM
 
 fg.econ <- ~ gdp_growth_origin + real_fx_index + rel_income + visa_required +
   origin_group
@@ -1138,16 +1161,36 @@ best.g      <- which.max(cv.growth$accuracy)
 best.size.g <- sizes.g[which.max(cv.growth$accuracy[6:8])]
 ```
 
-With only the economic predictors, the network is a little better than the GLM (`r round(100 * max(cv.growth$accuracy[3:5]))` % against `r round(100 * cv.growth$accuracy[2])` % accuracy), because it can combine the predictors in a non-linear way. Adding where and when helps more: the best model is the **full** network with `r best.size.g` hidden units (`r round(100 * cv.growth$accuracy[best.g])` % accuracy, lowest log-loss). Larger networks get worse, especially on log-loss: with 10 hidden units the network overfits and gives probabilities close to 0 or 1 that are sometimes wrong.
+With only the economic predictors, the network is a little better than the GLM (`r round(100 * max(cv.growth$accuracy[3:5]))` % against `r round(100 * cv.growth$accuracy[2])` % accuracy), because it can combine the predictors in a non-linear way. Adding where and when helps more: the best model is the **full** network with `r best.size.g` hidden units (`r round(100 * cv.growth$accuracy[best.g])` % accuracy, lowest log-loss). Larger networks get worse, especially on log-loss: with 10 hidden units the network overfits and gives probabilities close to 0 or 1 that are sometimes wrong. Like SVM 2, the full network gains because it knows the year and the market, so it learns which market-years grew rather than a general rule.
 
-```{r annG-confusion}
-conf <- table(as.integer(prob.g[, best.g] > 0.5), yg)
-dimnames(conf) <- list(c("predicted: no growth", "predicted: growth"),
-                       c("observed: no growth", "observed: growth"))
-knitr::kable(conf, caption = "Best network: confusion matrix (out-of-fold predictions)")
+As in the SVM section, we also train on 2016-2023 and predict 2024-2025, using the same rows.
+
+```{r annG-time, cache = TRUE}
+train.g <- hotel.g$year <= 2023
+
+glm.t <- glm(growth ~ gdp_growth_origin + real_fx_index + rel_income +
+               visa_required + origin_group,
+             data = hotel.g[train.g, ], family = binomial)
+
+acc_ann_t <- function(Xg) {
+  Xtr <- Xg[train.g, ]
+  set.seed(10)
+  fit <- fit_ann_g(scale01.g(Xtr, Xtr), yg[train.g], best.size.g)
+  mean((predict(fit, newdata = scale01.g(Xg[!train.g, ], Xtr)) > 0.5) == yg[!train.g])
+}
+
+acc.g.t <- c(
+  "Always 'growth'" = mean(yg[!train.g] == 1),
+  "GLM (binomial)"  = mean((predict(glm.t, hotel.g[!train.g, ], type = "response") > 0.5) ==
+                             yg[!train.g]),
+  "ANN econ"        = acc_ann_t(Xg.econ),
+  "ANN full"        = acc_ann_t(Xg.full)
+)
+knitr::kable(data.frame(Accuracy = acc.g.t), digits = 3,
+             caption = "Growth: train 2016-2023, test 2024-2025")
 ```
 
-The confusion matrix shows that most errors are market-years without growth that the network predicts as growth. Growth is the more common class, so the network leans towards it when it is unsure.
+For new years no network beats always guessing "growth" (`r round(100 * acc.g.t[1])` %), and the full network is `r ifelse(acc.g.t["ANN full"] < acc.g.t[1], "worse", "no better")` (`r round(100 * acc.g.t["ANN full"])` %). This is the same result as for the SVM: what the network learned about past market-years does not carry over to new ones.
 
 ```{r annG-final, cache = TRUE}
 set.seed(10)
@@ -1159,20 +1202,6 @@ predict_growth <- function(newdata) {
 }
 ```
 
-```{r annG-year, fig.height = 3.5}
-p.g <- predict_growth(hotel.g)
-data.frame(year      = sort(unique(hotel.g$year)),
-           observed  = tapply(yg, hotel.g$year, mean),
-           predicted = tapply(p.g, hotel.g$year, mean)) |>
-  pivot_longer(-year, names_to = "type", values_to = "share") |>
-  ggplot(aes(year, share, colour = type)) +
-  geom_line() + geom_point() +
-  scale_x_continuous(breaks = 2016:2025) +
-  labs(x = NULL, y = "Share of markets with growth", colour = NULL)
-```
-
-The network learns the year pattern well: almost no growth in 2020 and growth nearly everywhere in 2022, the year after covid. The GLM's economic predictors cannot capture this pattern as directly, which explains part of the gain of the full network.
-
 ```{r annG-gdp}
 # origin GDP growth +1 percentage point for every row, others as observed
 d.up <- hotel.g; d.up$gdp_growth_origin <- d.up$gdp_growth_origin + 0.5
@@ -1181,4 +1210,4 @@ gdp.effect <- 100 * tapply(predict_growth(d.up) - predict_growth(d.dn),
                            hotel.g$origin_group, mean)
 ```
 
-As with the arrivals network, we read an effect by changing one input. One more percentage point of GDP growth in the origin country raises the probability of growth by `r round(gdp.effect["near"], 1)` percentage points for near markets and `r round(gdp.effect["far"], 1)` for far markets. This agrees with the GLM: an odds ratio of about 1.2 is roughly +5 percentage points when the probability is around 60 %. For the agency, markets whose economy is growing are more likely to send more visitors, but the year (covid and the recovery after it) matters much more than any single economic indicator.
+As with the arrivals network, we read an effect by changing one input. One more percentage point of GDP growth in the origin country raises the probability of growth by `r round(gdp.effect["near"], 1)` percentage points for near markets and `r round(gdp.effect["far"], 1)` for far markets. This agrees with the GLM: an odds ratio of about 1.2 is roughly +5 percentage points when the probability is around 60 %. For the agency, markets whose economy is growing are more likely to send more visitors, but the year (covid and the recovery after it) matters much more than any single economic indicator, and, as with the GLM and the SVM, the network cannot forecast growth for a new year.
