@@ -206,7 +206,7 @@ lm.vif <- lm(log_arrivals ~ canton + origin_country + year + real_fx_index +
              data = hotel)
 vif(lm.vif)
 ```
-`log_beds` and `rel_income` have very high values (16.5 and 10.2, respectively). The number of beds barely changes over time within a canton, so it is almost the same information as `canton`. Relative income barely changes within a country, so it is almost the same as `origin_country`. We therefore do not put them in the same model, but rather each model uses either canton and origin country, or beds and relative income.
+`log_beds` and `rel_income` have very high VIF values (16.5 and 10.2, respectively). The number of beds barely changes over time within a canton, so it is almost the same information as `canton`. Relative income barely changes within a country, so it is almost the same as `origin_country`. If both variables of such a pair are in the same model, the model cannot tell their effects apart, and their coefficients become unstable with large standard errors. We therefore never combine log_beds with canton, or rel_income with origin_country, in the models whose coefficients we interpret (LM, GAM, GLM).
 
 # Models
 
