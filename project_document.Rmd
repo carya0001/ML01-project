@@ -2,13 +2,13 @@
 title: "Swiss hotel demand: where should a tourism agency spend?"
 author: "Benjamin Jud, Chaitanya Arya, Laura Cunha"
 output:
+  pdf_document:
+    toc: true
+    latex_engine: xelatex
   html_document:
     toc: true
     toc_float: true
     code_folding: hide
-  pdf_document:
-    toc: true
-    latex_engine: xelatex
 date: "`r Sys.Date()`"
 ---
 
@@ -37,6 +37,7 @@ group_cols <- c(near = "#0072B2", far = "#E69F00")
 ```{r data-import, include=FALSE}
 swiss_hotel_panel <- read_csv("data/processed/swiss_hotel_panel.csv")
 ```
+
 # Data Preparation
 
 ```{r data-check-na}
@@ -44,6 +45,7 @@ hotel <- read_csv("data/processed/swiss_hotel_panel.csv")
 hotel |> filter(is.na(arrivals)) |> select(year, canton, origin_country)
 hotel <- hotel |> filter(!is.na(arrivals))
 ```
+
 The BFS does not publish two values, namely Appenzell Innerrhoden, GCC and South Korea, 2022. We drop these two rows, which leaves `r nrow(hotel)` rows: 26 cantons × 12 origin markets × 10 years.
 
 ```{r prep}
@@ -75,11 +77,11 @@ ggplot(hotel, aes(log_arrivals)) +
   labs(title = "log(arrivals + 1): more symmetric", x = "log(arrivals + 1)", y = "Number of rows")
 ```
 
-Arrivals are an amount and very right-skewed, ranging from 0 to about 500,000, while most rows are a few thousand. On the log scale the distribution is roughly symmetric, so models use `log_arrivals = log(arrivals + 1)`. The `+ 1` is needed for the `r sum(hotel$arrivals == 0)` rows with zero arrivals. On the log scale, effects read as percentage changes. For the same reason, hotel beds are also used on the log scale (`log_beds`).
+Arrivals are an amount and very right-skewed, ranging from 0 to about 500,000, while most rows are under 100,000. On the log scale the distribution is roughly symmetric, so models use `log_arrivals = log(arrivals + 1)`. The `+ 1` is needed for the `r sum(hotel$arrivals == 0)` rows with zero arrivals. On the log scale, effects read as percentage changes. For the same reason, hotel beds are also used on the log scale (`log_beds`).
 
 ## Response: growth
 
-The binary response of the GLM and the SVM, `growth`, is 1 if a market had more arrivals in a canton than in the year before (2015 is used for 2016) and 0 otherwise. It is also missing in two more rows, the 2023 values of the same two cells, because there is no 2022 value to compare with.
+GLM and the SVM models use a binary input, here represented by `growth`, which is `1` if a market had more arrivals in a canton than in the year before (2015 is used for 2016) and `0` otherwise. Two rows in 2022 and 2023 are missing from the dataset for visitors to from Gulf Countries (GCC) and South Korea to Appenzell Innerrhoden.
 
 ```{r data-check-na-growth}
 hotel |> filter(is.na(growth)) |> select(year, canton, origin_country)
@@ -110,7 +112,7 @@ ggplot(growth.data, aes(gdp_growth_origin, growth, colour = origin_group)) +
        y = "growth (0 = decline, 1 = growth)", colour = "Market")
 ```
 
-About `r round(100 * mean(growth.data$growth))`% of all rows show growth, so the classes are not balanced. The share depends strongly on the year, since no market grew anywhere in 2020 and most almost all grew in 2022. In 2021, near markets already grew in about 73% of rows, far markets only in about 49%. Before covid the share was between about 47% and 73%, so in normal years many cantons grow while others decline.
+About `r round(100 * mean(growth.data$growth))`% of all rows show growth. The share of markets experiencing growth depends strongly on the year. For example, no markets grew in 2020 and most almost all grew in 2022. In 2021, near markets already grew in about 73% of rows, far markets only in about 49%. Before covid the share was between about 47% and 73%, so in normal years many cantons grow while others decline.
 
 When the origin economy shrank strongly (below about -4% for near and -1% for far markets), there was no growth. Above that, the curves go up and down between about 55% and 95% without a clear direction. So the link between GDP growth and growth comes mostly from the covid year, meaning year and covid are the main candidates for explaining growth.
 
@@ -130,13 +132,14 @@ hotel |>
   scale_fill_manual(values = group_cols) +
   labs(x = "log(arrivals)", y = NULL, fill = "Market")
 ```
+
 ```{r med-germany, include=FALSE}
 # median arrivals per canton and year for Germany (largest market)
 med.germany <- median(hotel$arrivals[hotel$origin_country == "Germany"])
 med.germany
 ```
 
-Germany is by far the largest market, with a median of `r format(round(med.germany), big.mark = ",")` arrivals per canton and year. The other near markets follow, and the United States is the only far market at their level. The other far markets are smaller and have wider boxes. The origin market is clearly an important predictor.
+Germany is by far the largest market, with a median of `r format(round(med.germany), big.mark = ",")` arrivals per canton and year. The next largest markets are also neaby European countries, with the United States being the only far market at their level. The other far markets are smaller and have a wider distribution of arrivals. This leads us to conclude that the origin market is clearly an important predictor.
 
 ## Cantons
 
@@ -153,7 +156,8 @@ hotel |>
   scale_colour_manual(values = group_cols) +
   labs(x = "Median log(arrivals) per market", y = NULL, colour = "Market")
 ```
-The gap between near and far markets is not the same in every canton. In Zurich, Bern, Lucerne and Obwalden far markets are as large as near markets. In Thurgau, Glarus, Jura and the two Appenzells far markets are much more absent. The differences between cantons look large, which suggests a canton × market group interaction. We test it in the models.
+
+The gap between near and far markets is not the same in every canton. In Zurich, Bern, Lucerne and Obwalden far markets are as large as near markets. In Thurgau, Glarus, Jura and the two Appenzells, far markets are much more absent. The differences between cantons look large, which suggests a canton × market group interaction.
 
 ## Year
 
@@ -173,7 +177,8 @@ ggplot(national, aes(year, index, group = origin_country, colour = origin_group)
   scale_x_continuous(breaks = 2016:2025) +
   labs(x = NULL, y = "National arrivals (2019 = 100)", colour = "Market")
 ```
-Covid hit far markets much harder. Taken together, near markets fell to about half of their 2019 arrivals in 2020. Far markets fell to about 10 % and only got close to 2019 again in 2025, and they recovered very unevenly. The path over time is clearly not a straight line and differs between near and far markets.
+
+The impact by the Covid Pandemic impacted the number of visitors more in far markets. All together, near markets fell to about half of their 2019 arrivals in 2020. In comparison, far markets fell to about 10 % and only got close to 2019 levels in 2025, and recovered very unevenly.
 
 ## Exchange rate
 
@@ -184,6 +189,7 @@ ggplot(hotel, aes(real_fx_index, log_arrivals, colour = origin_group)) +
   scale_colour_manual(values = group_cols) +
   labs(x = "Real exchange-rate index (2016 = 100)", y = "log(arrivals)", colour = "Market")
 ```
+
 The exchange rate of near markets stays in a narrow range (about 97 to 109), while far market currencies move much more (about 65 to 113). For far markets, arrivals tend to be higher when the index is higher, but the curve is not a straight line and dips around 90 to 95. For near markets there is no clear pattern. A smooth curve for the exchange rate, separately for near and far markets, is worth trying in the models.
 
 ## GDP
@@ -200,13 +206,18 @@ For near markets the curve is fairly flat, highest around 0% and slightly lower 
 
 ## Collinearity
 
+This section tests to which extent collinearity is a valid factor of interaction between different variables.
+
 ```{r vif}
 lm.vif <- lm(log_arrivals ~ canton + origin_country + year + real_fx_index +
                log_beds + rel_income + gdp_growth_origin,
              data = hotel)
 vif(lm.vif)
 ```
-`log_beds` and `rel_income` have very high VIF values (16.5 and 10.2, respectively). The number of beds barely changes over time within a canton, so it is almost the same information as `canton`. Relative income barely changes within a country, so it is almost the same as `origin_country`. If both variables of such a pair are in the same model, the model cannot tell their effects apart, and their coefficients become unstable with large standard errors. We therefore never combine log_beds with canton, or rel_income with origin_country, in the models whose coefficients we interpret (LM, GAM, GLM).
+
+`log_beds` and `rel_income` have very high VIF values (16.5 and 10.2, respectively). The number of beds changes minimally over time within a canton, so results from `canton` and `log_bed` exhibit similar changes. Similarly, relative income is relatively stable within a country, so its results follow that of `origin_country`.
+
+If both variables of such a pair are in the same model, the model cannot tell their effects apart, and their coefficients become unstable with large standard errors. We therefore never combine `log_beds` with `canton`, or `rel_income` with `origin_country`, in the models whose coefficients we interpret (LM, GAM, GLM).
 
 # Models
 
@@ -232,7 +243,7 @@ drop1(lm.main, test = "F") |>
 
 Canton, origin market, year and the covid period are clearly needed (R² = `r round(summary(lm.main)$r.squared, 2)`). The exchange rate and GDP growth are not significant once the origin market is in the model: most of the differences in the exchange rate are between countries, and those are already captured by `origin_country`.
 
-The EDA showed that near and far markets reacted differently to covid and do not go to the same cantons. So in a second model we let the covid effect, the exchange-rate effect and the canton effect differ between near and far markets.
+The EDA showed that near and far markets reacted differently to covid and that that those visitors do not go to the same cantons. We use a second model (LM 2) to model whether covid, exchange-rates and canton effects differ between near and far markets.
 
 ```{r lm-int}
 lm.int <- lm(log_arrivals ~ canton + origin_country + year + covid_period +
@@ -246,9 +257,11 @@ anova(lm.main, lm.int) |>
   knitr::kable(digits = 3, caption = "LM 1 vs LM 2 (with near/far interactions)")
 ```
 
-The interactions improve the model a lot (R² goes up to `r round(summary(lm.int)$r.squared, 2)`), so LM 2 is our final linear model.
+The interactions improve the model as R² goes up to `r round(summary(lm.int)$r.squared, 2)`, so LM 2 is determined to be our best and final linear model.
 
 ### Interpretation
+
+Next, we review how log(arrivals) is impacted by our variables within LM 2.
 
 ```{r lm-effects}
 b <- coef(lm.int)
@@ -275,9 +288,9 @@ colnames(effects) <- c("lower 95%", "% change", "upper 95%")
 knitr::kable(effects, caption = "LM 2: effects on arrivals in %")
 ```
 
-- **Trend:** with everything else fixed, arrivals grow by about `r effects["Year (+1)", 2]` % per year.
-- **Covid:** in 2020-2021, near markets lost about two thirds of their arrivals, while far markets almost disappeared (`r effects["During covid, far markets", 2]` %). After covid (2022-2025), both are still below the pre-covid trend line, and far markets more so (`r effects["Post covid, far markets", 2]` % vs `r effects["Post covid, near markets", 2]` %). Because the yearly trend keeps adding about 11 % per year, this matches the EDA: near markets were back at their 2019 level by 2023, while far markets were still below it in 2024.
-- **Exchange rate and GDP:** a 1-point stronger origin currency (in real terms) does not significantly change arrivals for either group, and one extra percentage point of GDP growth adds only about `r effects["GDP growth +1 pp", 2]` %. Within a market, these yearly changes matter much less than covid and the long-term trend.
+- **Trend:** with all else fixed, arrivals grow by about `r effects["Year (+1)", 2]` % per year.
+- **Covid:** in 2020-2021, near markets lost about two thirds of their arrivals, while far markets almost disappeared (`r effects["During covid, far markets", 2]` %). After covid (2022-2025), both are still below the pre-covid trend line, with far markets more so (`r effects["Post covid, far markets", 2]` % vs `r effects["Post covid, near markets", 2]` %). Near markets were back at their 2019 level by 2023, while far markets were still below it in 2024.
+- **Exchange rate and GDP:** a 1-point stronger origin currency (in real terms) does not significantly change arrivals for either group, and one extra percentage point of GDP growth adds only about `r effects["GDP growth +1 pp", 2]` % increase in arrivals. Within a market, these yearly contribute less to changes in arrivals than covid and the long-term growth trend.
 
 The canton × origin group interaction shows where far markets go compared with near markets:
 
@@ -298,7 +311,7 @@ ggplot(canton_far, aes(est, reorder(canton, est))) +
        y = NULL)
 ```
 
-Compared with the reference canton Aargau, far markets are strongly over-represented in Bern, Obwalden, Lucerne, Zurich and Geneva, which are the classic Jungfrau, Titlis/Lake Lucerne and city destinations. Far markets are under-represented in Jura, Thurgau and Glarus. For a tourism agency, this means that money aimed at far markets is best spent on the cantons that already attract them, while smaller cantons depend mostly on near markets.
+Compared with the reference canton Aargau, far markets are strongly over-represented in Bern, Obwalden, Lucerne, Zurich and Geneva, which represent classic attractions such as Jungfrau, Titlis/Lake Lucerne and city destinations. Far markets are under-represented in Jura, Thurgau and Glarus. For a tourism agency, this means that money aimed at far markets is best spent on cantons that already attract them, while smaller cantons depend mostly on near markets.
 
 ### Model checks
 
@@ -307,9 +320,11 @@ par(mfrow = c(2, 2))
 plot(lm.int)
 ```
 
-The residuals are centred around zero with fairly constant variance. The lower tail is heavier than normal. This comes mainly from the 25 rows with zero arrivals (small far markets in small cantons), which the log scale pulls far down.
+The residuals are centred around zero with fairly constant variance. The lower tail is heavier than normal. This comes mainly from the 25 rows with zero arrivals (small far markets in small cantons), which is pulled down by the log scale.
 
 ### Cross-validation
+
+We cross-validate LM 1 and LM 2 on a 10-fold cross validations scheme, measured by Root Mean Square Error (RMSE).
 
 ```{r lm-cv, cache = TRUE}
 set.seed(10)
@@ -345,11 +360,11 @@ Laura Cunha took the lead on this method.
 
 The LM assumes that time and the exchange rate affect log(arrivals) in a straight line. The GAM lets the data choose the shape, meaning the effects of year, exchange rate and GDP growth are smooth curves.
 
-The GAM does not need the covid_period variable, since the year curves can follow each year separately, showing the covid drop and recovery directly.
+The GAM does not need the `covid_period` variable, since the year curves can follow each year separately, showing the covid drop and recovery directly.
 
 Canton and origin market stay in the model as categories, so each canton and each market keeps its own level of arrivals. The smooth curves then show how arrivals change with year, exchange rate or GDP growth for the same canton and the same market, not differences between large and small destinations.
 
-As in the linear model, log_beds and rel_income are left out because they are almost the same information as canton and origin market.
+As in the linear model, `log_beds` and `rel_income` model the same response as `canton` and `origin_market`, and are left out.
 
 ### Model building
 
@@ -361,7 +376,7 @@ gam.main <- gam(log_arrivals ~ canton + origin_country +
                 data = hotel)
 ```
 
-The EDA showed that near and far markets went through covid very differently. So in GAM 2 the year and exchange-rate curves are fitted separately for near and far markets. `origin_group` adds nothing on top of `origin_country`. It is only needed because the curves are fitted for near/far markets with `by = origin_group`.
+As shown in the EDA, near and far markets exhibited different responses during Covid, as such, GAM 2 is fitted top model year and exchange-rate curves separately for near and far markets. `origin_group` does not contributed additional information from `origin_country` but is required to separate near and far markets.
 
 ```{r gam-noint}
 gam.noint <- gam(
@@ -374,7 +389,15 @@ gam.noint <- gam(
 anova(gam.main, gam.noint, test = "F")
 ```
 
-Separate curves improve the fit clearly. As in the linear model, GAM 3 lets each canton's level differ between near and far markets.
+As seen above, separate curves improves the fit of the model.
+
+```{r}
+data.frame(Model = c("GAM 1", "GAM 2", "GAM 3"),
+           Residuals = c(3057, 3046, 3020)) |>
+  knitr::kable(digits = 3, caption = "Comparison of GAM residuals")
+```
+
+Similar to LM 2, GAM 3 is fitted to differentiate between near and far markets.
 
 ```{r gam-int}
 gam.int <- gam(
@@ -387,16 +410,19 @@ gam.int <- gam(
 anova(gam.noint, gam.int, test = "F")
 ```
 
-GAM 3 improves the fit again, and by more than the step from GAM 1 to GAM 2, so it is our final GAM. `year` has only 10 distinct values, so k = 10 is the most flexibility it can have.
+GAM 3 improves the fit again, so it is our final GAM.
+
+`year` has only 10 distinct values, so k = 10 is the most flexibility it can have.
 
 GAM 3 explains `r round(100 * summary(gam.int)$dev.expl, 1)` % of the variation in log(arrivals) (adjusted R² = `r round(summary(gam.int)$r.sq, 3)`), almost the same as LM 2 (R² = `r round(summary(lm.int)$r.squared, 3)`). The smooth curves add little fit on top of the near/far interactions.
 
 ```{r gam-terms}
 anova(gam.int)
 ```
-`anova()` tests each term while keeping all the others in the model. The canton × market group interaction (`canton:origin_group`) is clearly significant (p < 2e-16), so far and near markets do not go to the same cantons. Because of this interaction, canton and market group both matter and are not interpreted on their own, due to the principle of marginality. The origin country also has a very strong effect.
 
-All smooth terms show very strong evidence of an effect (p < 2e-16), except the exchange rate for near markets (edf 1.5, p = 0.38), meaning there is no evidence that it changes arrivals of near markets.
+`anova()` tests each term while keeping all the others in the model. The canton × market group interaction (`canton:origin_group`) is clearly significant (p \< 2e-16), so far and near markets do not go to the same cantons. Because of this interaction, canton and market group both matter and are not interpreted on their own, due to the principle of marginality. The origin country also has a very strong effect.
+
+All smooth terms show very strong evidence of an effect (p \< 2e-16), except the exchange rate for near markets (edf 1.5, p = 0.38), meaning there is no evidence that it changes arrivals of near markets.
 
 ### Interpretation
 
@@ -417,12 +443,12 @@ plot(gam.int, select = 5, shade = TRUE, main = "GDP growth of origin")
 Since the curves are on the log scale, a change on the y-axis is a percentage change in arrivals. A rise of 0.1 means about 10 % more arrivals, a rise of 1 means almost three times as many (e.g. from 1,000 to about 2,720), and a drop of 1 means about 63 % fewer (from 1,000 to about 370).
 
 - **Year:** both curves are non-linear (edf 7.8 for near and 8.8 for far markets, with a maximum of 9), dropping sharply in 2020-2021 and then recovering. Compared with 2019, near markets recovered by 2023. Far markets, on the other hand, only got back to their 2019 level in 2025.
-- **Exchange rate, near markets:** the curve is almost a straight line (edf 1.5) and not significant, meaning a stronger or weaker euro or pound within the observed range (index mostly between 99 and 108) does not change arrivals in a way we can detect.
-- **Exchange rate, far markets:** the curve is rising overall but not steadily. Though significant, the low index values come from countries whose currencies lost value after 2020. So part of this curve may reflect slow post-covid recovery rather than the exchange rate itself. Therefore, we do not read it as a clear currency effect.
-- **GDP growth:** the curve is very wiggly (edf about 9). Arrivals are lowest at GDP growth around -4 % and highest around 6 to 7 %. Because the curve goes up and down, we do not read it as a clear effect of the origin's economy.
+- **Exchange rate, near markets:** the curve is nearly a straight line (edf 1.5) and not significant, meaning currency fluctuations observed range (index primarily between 99 and 108) does not change arrivals in a detectable measure.
+- **Exchange rate, far markets:** the curve is rising overall but not steadily. Though significant, the low index values come from countries whose currencies lost value after 2020 - as such part of this curve may reflect slow post-covid recovery rather than the exchange rate itself. Therefore, we do not read it as a clear currency effect.
+- **GDP growth:** the curve fluctuates signifcantly (edf \~ 9). Arrivals are lowest at GDP growth around -4 % and highest at 6 to 7 %. Due to the movement of the curve, we do not read it as a clear effect of the origin's economy.
 - **Cantons:** the canton × group effects agree with the LM. Compared with Aargau, far markets are strongly over-represented in Bern, Obwalden, Lucerne, Zurich and Geneva, and under-represented in Jura, Thurgau and Glarus.
 
-For the agency, the GAM tells the same story as the linear model: the differences between cantons and markets and the covid recovery matter much more than yearly changes in GDP growth. The one difference is the exchange rate for far markets, where the GAM finds a modest effect, so it is worth watching but not a main reason to shift the budget.
+For the agency, the GAM tells the same story as the linear model: the differences between cantons, markets, and the covid recovery matter much more than yearly changes in GDP growth. The one noteworthy difference is the exchange rate for far markets, where the GAM finds a modest but relatively insignificant effect to the entire model.
 
 ### Model checks
 
@@ -431,14 +457,14 @@ par(mfrow = c(2, 2))
 gam.check(gam.int)
 ```
 
-- QQ-plot of the residuals (normality): most points lie on the line, but the lower tail falls clearly below it, so the residuals are not fully normal.
-- Residuals vs linear predictor (mean zero, constant variance): the cloud is centred on 0. The spread is somewhat larger for small predicted values (small markets in small cantons). The diagonal line of points going down on the left comes from the 25 rows with zero arrivals.
-- Histogram of the residuals (normality, second view): a roughly symmetric bell around 0, with a long tail to the left (same rows as in the QQ-plot).
-- Response vs fitted values (overall fit): the points lie close to the diagonal, so the model fits well overall. The exception is the row of zero arrivals at the bottom, which the model predicts too high.
+- **QQ-plot of the residuals** (normality): most points lie on the line, but the lower tail falls clearly below it, so the residuals are not fully normal.
+- **Residuals vs linear predictor** (mean zero, constant variance): the cloud is centred on 0. The spread is somewhat larger for small predicted values (small markets in small cantons). The diagonal line of points going down on the left comes from the 25 rows with zero arrivals.
+- **Histogram of the residuals** (normality, second view): a roughly symmetric bell around 0, with a long tail to the left (same rows as in the QQ-plot).
+- **Response vs fitted values** (overall fit): the points lie close to the diagonal, so the model fits well overall. The exception is the row of zero arrivals at the bottom, which the model predicts too high.
 
-Overall the assumptions are reasonably met. The only clear problem is the zero-arrival rows, which the log scale pulls far down, as in the LM.
+Overall, the assumptions are reasonably met. As seen in the linear model, the zero-arrival rows pulls the log scale down.
 
-The k-index is slightly below 1 for all smooths. For `year`, `k` cannot be raised (only 10 distinct years). For GDP growth, a larger `k` would only make an already wiggly curve more flexible, which we do not need for interpretation.
+The k-index is slightly below 1 for all smooths. For `year`, `k` cannot be raised as tehre are only 10 distinct years. For GDP growth, a larger `k` would only make an already wiggly curve more flexible, which we do not need for interpretation.
 
 ### Cross-validation
 
@@ -509,9 +535,9 @@ boxplot(rmse.gam.main, rmse.gam.noint, rmse.gam.int, rmse.lm.rep,
         ylab = "Test RMSE")
 ```
 
-GAM 3 has the lowest test RMSE (`r round(mean(rmse.gam.int), 2)` vs `r round(mean(rmse.lm.rep), 2)` for LM 2), and the boxes do not overlap, so the ranking does not depend on the split. On the log scale, an RMSE of `r round(mean(rmse.gam.int), 2)` means a typical prediction is off by a factor of about `r round(exp(mean(rmse.gam.int)), 1)`. The gain over LM 2 is small. The near/far interactions add much more than the smooth curves do.
+GAM 3 has the lowest test RMSE (`r round(mean(rmse.gam.int), 2)` vs `r round(mean(rmse.lm.rep), 2)` for LM 2), and the boxes do not overlap, so the ranking does not depend on the split. On the log scale, an RMSE of `r round(mean(rmse.gam.int), 2)` means a typical prediction is off by a factor of approximately `r round(exp(mean(rmse.gam.int)), 1)`. The near/far interactions has a higher ultimate impact than the smooth curves.
 
-Random folds test how well a model fills in a canton-market-year it has not seen. The agency will also want to know about the next years. As a check, we fit on 2016-2023 and predict 2024-2025 (80%/20% of the rows). With 8 training years, the year smooth can have at most `k = 8`.
+We aim to help the Hotel Agency prepare for future years by fitting existing data to create predictions for future years. Here, we can fit on 2016-2023 and predict 2024-2025 in an 80%/20% split of data. Random folds test how well a model fills in a canton-market-year it has not seen. As there are only 8 training years, the year smooth can have at most `k = 8`.
 
 ```{r gam-time-split}
 hotel.train <- hotel[hotel$year <= 2023, ]
@@ -532,7 +558,9 @@ data.frame(model = c("GAM 3", "LM 2"),
   knitr::kable(digits = 3, caption = "Train 2016-2023, test 2024-2025: RMSE")
 ```
 
-In summary:
+Here the LM predicts the future better (0.79 vs 0.95). The GAM’s year curve follows the covid recovery closely and then carries its last bend beyond 2023, while the LM continues a straight yearly trend. The GAM model better for describing the past ten years, and the LM is the safer model for predicting future years.
+
+**In summary**:
 
 - On random folds GAM 3 has a slightly lower error than LM 2 (`r round(mean(rmse.gam.int), 2)` vs `r round(mean(rmse.lm.rep), 2)`). The near/far interactions improve the fit much more than the smooth curves.
 - For new years (2024-2025) the LM predicts better (`r round(rmse.time.lm, 2)` vs `r round(rmse.time.gam, 2)`).
@@ -594,13 +622,16 @@ Through the model summary call, four of five economic indicators (`gdp_growth_or
 ```{r glm_coef_table, echo=FALSE}
 
 coef_table = data.frame(
-  "Predictive_Variable" = colnames(glm.growth$model)[-1][-4],
+  "Variable" = colnames(glm.growth$model)[-1][-4],
   Coefficient = coef(glm.growth)[-1][-4],
   "Odds" = exp(coef(glm.growth)[-1][-4]),
-  "Odds_Percent_Increase" = (exp(coef(glm.growth)[-1][-4])-1) *100,
+  "Percent_Increase" = (exp(coef(glm.growth)[-1][-4])-1) *100,
   row.names   = NULL
 )
-coef_table
+#coef_table
+
+knitr::kable(coef_table, digits = 3,
+             caption = "Factors Contributing to YoY Hotel Growth")
 
 ```
 
