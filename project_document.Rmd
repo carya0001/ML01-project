@@ -32,17 +32,17 @@ group_cols <- c(near = "#0072B2", far = "#E69F00")
 
 # Introduction
 
-Each month, the Swiss Federal Statistical office (BFS) conducts a survey with over 5000 Swiss hotels to gather statistics including number of visitors, country of origin, available beds, length of stay[^1]. Known as the HESTA program, participation in the survey is compulsory for all registered overnight accommodations, and results are published monthly to the general public[^2].
+Each month, the Swiss Federal Statistical Office (BFS) conducts a survey with over 5000 Swiss hotels to gather statistics including number of visitors, country of origin, available beds, length of stay[^1]. Known as the HESTA program, participation in the survey is compulsory for all registered overnight accommodations, and results are published monthly to the general public[^2].
 
-[^1]: Dataset by the Federal Statistical Office: <https://statistik.admin.ch/en/asset/36708942>.
+[^1]: Dataset by the Federal Statistical Office: [https://statistik.admin.ch/en/asset/](https://statistik.admin.ch/en/asset/36708942){.uri}[37080362](https://statistik.admin.ch/de/asset/37080362).
 
 [^2]: Detailed collection methodology and other ancillary information can be found on the HESTA page: <https://statistik.admin.ch/en/understanding-data-statistics/surveys/hesta>
 
-In this document, we will be providing a detailed analysis of the HESTA datasets tailored to bring analyitical insights to a fictional Swiss hosteling agency, which provides consulting services to hotels and accomodation businesses across Switzerland. The agency is looking to apply a variety of different machine learning algorithms and techniques to the HESTA dataset for the purpose of better understanding customer habits, allow for effective positioning of their brands, and spot future growth opportunities.
+In this document, we provide a detailed analysis of the HESTA datasets tailored to bring analytical insights to a fictional Swiss hotel consulting agency, which provides consulting services to hotels and accommodation businesses across Switzerland. The agency is looking to apply a variety of different machine learning algorithms and techniques to the HESTA dataset for the purpose of better understanding customer habits, position their brands effectively, and spot future growth opportunities.
 
-Prior to ingestion, the dataset has been enriched by deriving the following variables from the existing HESTA data: `origin_group`, `avg_stay`, `growth`, `share_in_canton`, `bed_occupancy_pct` and `covid_period`. Additionally, following data has been externally sourced, and combined with the enriched dataset: `real_fx_index`,[^3] `rel_income`,[^4] `gdp_growth_origin`,[^5] `population_origin`,[^6] `visa_required`.[^7]
+We combine two HESTA datasets: arrivals (detailing demand in number of beds sold each day) and supply (detailing supply in number of available each day), aggregated monthly. Prior to ingestion, the dataset is enriched by deriving the following variables from the existing HESTA data: `origin_group`, `avg_stay`, `growth`, `share_in_canton`, `bed_occupancy_pct` and `covid_period`. Additionally, following data was externally sourced, and combined with the enriched dataset: `real_fx_index`,[^3] `rel_income`,[^4] `gdp_growth_origin`,[^5] `population_origin`,[^6] `visa_required`.[^7]
 
-[^3]: `real_fx_index`: real exchange rate between the origin country and Switzerland for each month. INR to CHF conversion rates are not listed by SNB, so the rate is first converted to USD (via Federal Reserve Economic Data), before being converted to CHF. Gulf Countries (GCC) currencies are pegged to USD, and as such, USD is used for our analysis. Sources: Swiss National Bank <https://data.snb.ch/en/topics/ziredev/cube/devkum> gathered via SNB API, Federal Reserve Economic Data <https://fred.stlouisfed.org/series/AEXINUS> gathered via FRED API.
+[^3]: `real_fx_index`: real exchange rate between the origin country and Switzerland for each month. INR to CHF conversion rates are not listed by SNB, so the rate is first converted to USD (via Federal Reserve Economic Data), before being converted to CHF. Gulf Countries (GCC) currencies are pegged to USD, and as such, USD is used for our analysis. Sources: Swiss National Bank <https://data.snb.ch/en/topics/ziredev/cube/devkua> gathered via SNB API, Federal Reserve Economic Data <https://fred.stlouisfed.org/series/AEXINUS> gathered via FRED API.
 
 [^4]: `rel_income`: relative income for each country compared to Switzerland. Calculated by comparing GDP-per-capita of origin country with Switzerland. GCC countries are weighted by population. Sources: International Monetary Fund <https://www.imf.org/external/datamapper/PPPPC> gathered via IMF API.
 
@@ -50,9 +50,9 @@ Prior to ingestion, the dataset has been enriched by deriving the following vari
 
 [^6]: `population_origin`: population of any origin country in any given year. Source: International Monetary Fund <https://www.imf.org/external/datamapper/LP> gathered via IMF API.
 
-[^7]: `visa_required`: Whether visitors from any given origin country are required to poses a visa to visit. Source: European Union - EU Regulation 2018/1806 from <https://home-affairs.ec.europa.eu/system/files/2020-05/regulation-2018-1806.pdf>.
+[^7]: `visa_required`: Whether visitors from any given origin country are required to possess a visa to visit. Source: European Union - EU Regulation 2018/1806 from <https://home-affairs.ec.europa.eu/system/files/2020-05/regulation-2018-1806.pdf>.
 
-First, the analysis will examine the HESTA dataset through preparing and cleaning the dataset, before conducting exploratory data analysis (EDA) of the dataset. Then, the analysis will compare linear regression models (LM), non-linear generalized additive model (GAM), generalized linear models (GLM) Binomial, support vector machines (SVM) and artificial neural networks (ANN). Specifically, we will compare the performance of Linear against GAM models, GLM binomial against SVM, and lastly ANN against LM and GAM, and separately against GLM binomial .
+First, the analysis will examine the HESTA dataset through preparing and cleaning, before conducting exploratory data analysis (EDA). Then, the analysis will compare linear regression models (LM), non-linear generalized additive models (GAM), generalized linear models (GLM) binomial, support vector machines (SVM) and artificial neural networks (ANN). Specifically, we will compare the performance of LM against GAM , GLM binomial against SVM, and lastly ANN against LM and GAM, and separately against GLM binomial.
 
 # Data Preparation
 
@@ -62,7 +62,9 @@ hotel |> filter(is.na(arrivals)) |> select(year, canton, origin_country)
 hotel <- hotel |> filter(!is.na(arrivals))
 ```
 
-The BFS does not publish two values, namely *Appenzell Innerrhoden* for countries *GCC* and *South Korea* for 2022. We drop these two rows, which leaves `r nrow(hotel)` rows: 26 cantons × 12 origin markets × 10 years.
+The BFS does not publish two values, namely *Appenzell Innerrhoden* for countries *GCC*[^8] and *South Korea* for 2022. We drop these two rows, which leaves `r nrow(hotel)` rows: 26 cantons × 12 origin markets × 10 years.
+
+[^8]: Refers to the Gulf Cooperation Council, and includes the following nations: Bahrain, Kuwait, Oman Qatar, Saudi Arabia, and the United Arab Emirates.
 
 ```{r prep}
 hotel <- hotel |>
@@ -76,7 +78,7 @@ hotel <- hotel |>
   )
 ```
 
-The text columns become factors, with "near" for the orign group and "pre" for the covid period as reference levels. `log_arrivals` and `log_beds` are explained in the next section.
+The text columns become factors, with "near" for the origin group and "pre" for the covid period as reference levels. `log_arrivals` and `log_beds` are explained in the next section.
 
 # Data Exploration
 
@@ -97,9 +99,9 @@ Arrivals are an amount and very right-skewed, ranging from 0 to about 500,000, w
 
 ## Response: growth
 
-GLM and the SVM models use a binary input, here represented by `growth`, which is `1` if a market had more arrivals in a canton than in the year before (2015 is used for 2016) and `0` otherwise.
+GLM and the SVM models use a binary response, here represented by `growth`, which is `1` if a market had more arrivals in a canton than in the year before (2015 is used for 2016) and `0` otherwise.
 
-```{r data-check-na-growth}
+```{r data-check-na-growth, include=FALSE}
 hotel |> filter(is.na(growth)) |> select(year, canton, origin_country)
 ```
 
@@ -155,7 +157,7 @@ med.germany <- median(hotel$arrivals[hotel$origin_country == "Germany"])
 med.germany
 ```
 
-Germany is by far the largest market, with a median of `r format(round(med.germany), big.mark = ",")` arrivals per canton and year. The next largest markets are also neaby European countries, with the United States being the only far market at their level. The other far markets are smaller and have a wider distribution of arrivals. This leads us to conclude that the origin market is clearly an important predictor.
+Germany is by far the largest market, with a median of `r format(round(med.germany), big.mark = ",")` arrivals per canton and year. The next largest markets are also nearby European countries, with the United States being the only far market at their level. The other far markets are smaller and have a wider distribution of arrivals. This leads us to conclude that the origin market is clearly an important predictor.
 
 ## Cantons
 
@@ -194,7 +196,7 @@ ggplot(national, aes(year, index, group = origin_country, colour = origin_group)
   labs(x = NULL, y = "National arrivals (2019 = 100)", colour = "Market")
 ```
 
-The impact by the Covid Pandemic impacted the number of visitors more in far markets. All together, near markets fell to about half of their 2019 arrivals in 2020. In comparison, far markets fell to about 10 % and only got close to 2019 levels in 2025, and recovered very unevenly.
+The impact by covid impacted the number of visitors more in far markets. All together, near markets fell to about half of their 2019 arrivals in 2020. In comparison, far markets fell to about 10 % and only got close to 2019 levels in 2025, and recovered very unevenly.
 
 ## Exchange rate
 
@@ -222,7 +224,7 @@ For near markets the curve is fairly flat, highest around 0% and slightly lower 
 
 ## Collinearity
 
-This section tests to which extent collinearity is a valid factor of interaction between different variables.
+This section tests to which extent predictors are correlated with each other.
 
 ```{r vif}
 lm.vif <- lm(log_arrivals ~ canton + origin_country + year + real_fx_index +
@@ -231,7 +233,7 @@ lm.vif <- lm(log_arrivals ~ canton + origin_country + year + real_fx_index +
 vif(lm.vif)
 ```
 
-`log_beds` and `rel_income` have very high VIF values (16.5 and 10.2, respectively). The number of beds changes minimally over time within a canton, so results from `canton` and `log_bed` exhibit similar changes. Similarly, relative income is relatively stable within a country, so its results follow that of `origin_country`.
+`log_beds` and `rel_income` have very high $GVIF^{\frac{1}{2df}}$ values (16.5 and 10.2, respectively). The number of beds changes minimally over time within a canton, so results from `canton` and `log_beds` exhibit similar changes. Similarly, relative income is relatively stable within a country, so its results follow that of `origin_country`.
 
 If both variables of such a pair are in the same model, the model cannot tell their effects apart, and their coefficients become unstable with large standard errors. We therefore never combine `log_beds` with `canton`, or `rel_income` with `origin_country`, in the models whose coefficients we interpret (LM, GAM, GLM).
 
@@ -259,7 +261,7 @@ drop1(lm.main, test = "F") |>
 
 Canton, origin market, year and the covid period are clearly needed (R² = `r round(summary(lm.main)$r.squared, 2)`). The exchange rate and GDP growth are not significant once the origin market is in the model: most of the differences in the exchange rate are between countries, and those are already captured by `origin_country`.
 
-The EDA showed that near and far markets reacted differently to covid and that that those visitors do not go to the same cantons. We use a second model (LM 2) to model whether covid, exchange-rates and canton effects differ between near and far markets.
+The EDA showed that near and far markets reacted differently to covid and that those visitors do not go to the same cantons. We use a second model (LM 2) to model whether covid, exchange-rates and canton effects differ between near and far markets.
 
 ```{r lm-int}
 lm.int <- lm(log_arrivals ~ canton + origin_country + year + covid_period +
@@ -305,8 +307,8 @@ knitr::kable(effects, caption = "LM 2: effects on arrivals in %")
 ```
 
 - **Trend:** with all else fixed, arrivals grow by about `r effects["Year (+1)", 2]` % per year.
-- **Covid:** in 2020-2021, near markets lost about two thirds of their arrivals, while far markets almost disappeared (`r effects["During covid, far markets", 2]` %). After covid (2022-2025), both are still below the pre-covid trend line, with far markets more so (`r effects["Post covid, far markets", 2]` % vs `r effects["Post covid, near markets", 2]` %). Near markets were back at their 2019 level by 2023, while far markets were still below it in 2024.
-- **Exchange rate and GDP:** a 1-point stronger origin currency (in real terms) does not significantly change arrivals for either group, and one extra percentage point of GDP growth adds only about `r effects["GDP growth +1 pp", 2]` % increase in arrivals. Within a market, these yearly contribute less to changes in arrivals than covid and the long-term growth trend.
+- **Covid:** in 2020-2021, near markets lost 66% of their arrivals, while far markets almost disappeared (`r effects["During covid, far markets", 2]` %). After covid (2022-2025), both are still below the pre-covid trend line, with far markets more so (`r effects["Post covid, far markets", 2]` % vs `r effects["Post covid, near markets", 2]` %). Near markets were back at their 2019 level by 2023, while far markets were still below it in 2024.
+- **Exchange rate and GDP:** a 1-point stronger origin currency (in real terms) does not significantly change arrivals for either group, and one extra percentage point of GDP growth adds only about `r effects["GDP growth +1 pp", 2]` % increase in arrivals. Within a market, these yearly contribute less to changes in arrivals than covid and the long-term trend.
 
 The canton × origin group interaction shows where far markets go compared with near markets:
 
@@ -340,7 +342,7 @@ The residuals are centred around zero with fairly constant variance. The lower t
 
 ### Cross-validation
 
-We cross-validate LM 1 and LM 2 on a 10-fold cross validations scheme, measured by Root Mean Square Error (RMSE).
+We cross-validate LM 1 and LM 2 on a 10-fold cross-validation scheme, measured by Root Mean Square Error (RMSE).
 
 ```{r lm-cv, cache = TRUE}
 set.seed(10)
@@ -390,7 +392,7 @@ gam.main <- gam(log_arrivals ~ canton + origin_country +
                 data = hotel)
 ```
 
-As shown in the EDA, near and far markets exhibited different responses during Covid, as such, GAM 2 is fitted to model year and exchange-rate curves separately for near and far markets. `origin_group` does not contributed additional information from `origin_country` but is required to separate near and far markets.
+As shown in the EDA, near and far markets exhibited different responses during Covid. GAM 2 is fitted to model year and exchange-rate curves separately for near and far markets. `origin_group` does not contribute additional information from `origin_country` but is required to separate near and far markets.
 
 ```{r gam-noint}
 gam.noint <- gam(
@@ -403,15 +405,15 @@ gam.noint <- gam(
 anova(gam.main, gam.noint, test = "F")
 ```
 
-As seen above, separate curves improves the fit of the model.
+As seen above, separate curves improve the fit of the model.
 
 ```{r}
 data.frame(Model = c("GAM 1", "GAM 2", "GAM 3"),
-           Residuals = c(3057, 3046, 3020)) |>
+           Residuals = c(2549, 2351, 1767)) |>
   knitr::kable(digits = 3, caption = "Comparison of GAM residuals")
 ```
 
-Similar to LM 2, GAM 3 is fitted to differentiate between near and far markets. `year` has only 10 distinct values, so k = 10 is the most flexibility it can have.
+Similar to LM 2, GAM 3 is fitted to add the `canton` x `origin_group` interaction. `year` has only 10 distinct values, so k = 10 is the most flexibility it can have.
 
 ```{r gam-int}
 gam.int <- gam(
@@ -424,7 +426,7 @@ gam.int <- gam(
 anova(gam.noint, gam.int, test = "F")
 ```
 
-GAM 3 improves the fit again compared the GAM 2 model, so it is our final non-linear model.
+GAM 3 improves the fit again compared to GAM 2, so it is our final non-linear model.
 
 GAM 3 explains `r round(100 * summary(gam.int)$dev.expl, 1)` % of the variation in log(arrivals) (adjusted R² = `r round(summary(gam.int)$r.sq, 3)`), almost the same as LM 2 (R² = `r round(summary(lm.int)$r.squared, 3)`). The smooth curves add little fit on top of the near/far interactions.
 
@@ -438,7 +440,7 @@ All smooth terms show very strong evidence of an effect (p \< 2e-16), except the
 
 ### Interpretation
 
-```{r gam-final}
+```{r gam-final, include=FALSE}
 # smooth terms only; the full summary lists ~60 canton coefficients
 summary(gam.int)$s.table |> knitr::kable(digits = 3)
 ```
@@ -454,10 +456,10 @@ plot(gam.int, select = 5, shade = TRUE, main = "GDP growth of origin")
 
 Since the curves are on the log scale, a change on the y-axis is a percentage change in arrivals. A rise of 0.1 means about 10 % more arrivals, a rise of 1 means almost three times as many (e.g. from 1,000 to about 2,720), and a drop of 1 means about 63 % fewer (from 1,000 to about 370).
 
-- **Year:** both curves are non-linear (edf \~ 7.8 for *near* and 8.8 for *far* markets, with a maximum of 9), dropping sharply in 2020-2021 and then recovering. Compared with 2019, near markets recovered by 2023. Far markets, on the other hand, only got back to their 2019 level in 2025.
+- **Year:** both curves are non-linear (edf \~ 7.8 for *near* and 8.8 for *far* markets, with a maximum of 9), dropping sharply in 2020-2021 and then recovering. Compared with 2019, near markets recovered by 2023. Far markets, on the other hand, only recovered to their 2019 level in 2025.
 - **Exchange rate, near markets:** the curve is nearly a straight line (edf = 1.5) and not significant, meaning currency fluctuations observed range (index primarily between 99 and 108) does not change arrivals in a detectable measure.
-- **Exchange rate, far markets:** the curve is rising overall but not steadily. Though significant, the low index values come from countries whose currencies lost value after 2020 - as such part of this curve may reflect slow post-covid recovery rather than the exchange rate itself. Therefore, we do not read it as a clear currency effect.
-- **GDP growth:** the curve fluctuates signifcantly (edf \~ 9). Arrivals are lowest at GDP growth around -4 % and highest at 6 to 7 %. Due to the movement of the curve, we do not read it as a clear effect of the origin's economy.
+- **Exchange rate, far markets:** the curve is rising overall but not steadily. Though significant, the low index values come from countries whose currencies lost value after 2020. Part of this curve may reflect slow post-covid recovery rather than the exchange rate itself. Therefore, we do not read it as a clear currency effect.
+- **GDP growth:** the curve fluctuates strongly (edf \~ 9). Arrivals are lowest at GDP growth around -4 % and highest at 6 to 7 %. Due to the movement of the curve, we do not read it as a clear effect of the origin's economy.
 - **Cantons:** the canton × group effects agree with the LM. Compared with Aargau, far markets are strongly over-represented in Bern, Obwalden, Lucerne, Zurich and Geneva, and under-represented in Jura, Thurgau and Glarus.
 
 For the agency, the GAM tells the same story as the linear model: the differences between cantons, markets, and the covid recovery matter much more than yearly changes in GDP growth. The one noteworthy difference is the exchange rate for far markets, where the GAM finds a modest but relatively insignificant effect to the entire model.
@@ -474,9 +476,9 @@ gam.check(gam.int)
 - **Histogram of the residuals** (normality, second view): a roughly symmetric bell around 0, with a long tail to the left (same rows as in the QQ-plot).
 - **Response vs fitted values** (overall fit): the points lie close to the diagonal, so the model fits well overall. The exception is the row of zero arrivals at the bottom, which the model predicts too high.
 
-Overall, the assumptions are reasonably met. As seen in the linear model, the zero-arrival rows pulls the log scale down.
+Overall, the assumptions are reasonably met. As seen in the linear model, the zero-arrival rows pulls the lower tail down.
 
-The k-index is slightly below 1 for all smooths. For `year`, `k` cannot be raised as tehre are only 10 distinct years. For GDP growth, a larger `k` would only make an already wiggly curve more flexible, which we do not need for interpretation.
+The k-index is slightly below 1 for all smooths. For `year`, `k` cannot be raised as there are only 10 distinct years. For GDP growth, a larger `k` would only make an already wiggly curve more flexible, which we do not need for interpretation.
 
 ### Cross-validation
 
@@ -540,7 +542,7 @@ data.frame(
   mean.RMSE = c(mean(rmse.gam.main), mean(rmse.gam.noint),
                mean(rmse.gam.int), mean(rmse.lm.rep))
 ) |>
-  knitr::kable(digits = 3, col.names = c("Model", "Mean RMSE (log scale)"))
+  knitr::kable(digits = 3, col.names = c("Model", "Mean RMSE (log scale)"), caption = "Repeated 10 Fold-Cross Validation")
 
 boxplot(rmse.gam.main, rmse.gam.noint, rmse.gam.int, rmse.lm.rep,
         names = c("GAM 1", "GAM 2", "GAM 3", "LM 2"),
@@ -549,7 +551,7 @@ boxplot(rmse.gam.main, rmse.gam.noint, rmse.gam.int, rmse.lm.rep,
 
 GAM 3 has the lowest test RMSE (`r round(mean(rmse.gam.int), 2)` vs `r round(mean(rmse.lm.rep), 2)` for LM 2), and the boxes do not overlap, so the ranking does not depend on the split. On the log scale, an RMSE of `r round(mean(rmse.gam.int), 2)` means a typical prediction is off by a factor of approximately `r round(exp(mean(rmse.gam.int)), 1)`. The near/far interactions has a higher ultimate impact than the smooth curves.
 
-We aim to help the Hotel Agency prepare for future years by fitting existing data to create predictions for future years. Here, we can fit on 2016-2023 and predict 2024-2025 in an 80%/20% split of data. Random folds test how well a model fills in a canton-market-year it has not seen. As there are only 8 training years, the year smooth can have at most `k = 8`.
+We aim to help the Hotel Agency prepare for future years by fitting existing data to create predictions for future years. We fit on data from 2016-2023 and predict 2024-2025 in an 80%/20% split of data. Random folds test how well a model fills in a canton-market-year it has not seen. As there are only 8 training years, the year smooth can have at most `k = 8`.
 
 ```{r gam-time-split}
 hotel.train <- hotel[hotel$year <= 2023, ]
@@ -570,7 +572,7 @@ data.frame(model = c("GAM 3", "LM 2"),
   knitr::kable(digits = 3, caption = "Train 2016-2023, test 2024-2025: RMSE")
 ```
 
-Here the LM predicts the future better (0.79 vs 0.95). The GAM’s year curve follows the covid recovery closely and then carries its last bend beyond 2023, while the LM continues a straight yearly trend. The GAM model better for describing the past ten years, and the LM is the safer model for predicting future years.
+Here the LM predicts the future better (0.79 vs 0.95). The GAM’s year curve follows the covid recovery closely and then carries its last bend beyond 2023, while the LM continues a straight yearly trend. The GAM model is better for describing the past ten years, and the LM is the safer model for predicting future years.
 
 **In summary**:
 
@@ -582,9 +584,9 @@ Here the LM predicts the future better (0.79 vs 0.95). The GAM’s year curve fo
 
 This section was lead by Benjamin Jud.
 
-Using a Binomial Generalized Linear Model, we will attempt to model and predict growth from any specific country based market, with a focus on discovering the of impact economic metrics such as origin GDP growth, foreign exchange rates, relative income, whether countries need visitor visas, and whether grouping near or far makes a difference.
+Using a Binomial Generalized Linear Model, we will attempt to model and predict growth from any specific country-based market, with a focus on the impact of economic metrics such as origin GDP growth, foreign exchange rates, relative income, whether countries need visitor visas, and whether grouping near or far makes a difference.
 
-The following is an overview of `growth` in the dataset , where `1` represents a year-over-year increase in hotel stays from that particular country, and `0` represents a decline in hotel stays. To model this variable, we display the proportion of canton-origin market combinations which showed a year-over-year increase in growth.
+The following is an overview of `growth` in the dataset, where `1` represents a year-over-year increase in hotel arrivals from that particular country, and `0` represents a decline in arrivals. To model this variable, we display the proportion of canton-origin market combinations which showed a year-over-year increase in arrivals.
 
 ```{r glm_data_explore, include=FALSE}
 n_growth = tapply(hotel$growth == 1, hotel$year, sum, na.rm = TRUE)
@@ -603,11 +605,9 @@ plot(years, yoy_growth, type = "b", pch = 16,
 axis(1, at = years)
 ```
 
-From 2016 to 2018 hotel growth was relatively stable, before slightly dipping in 2019 and achieving no growth in 2020 due to the COVID-19 pandemic. 2021 and 2022 lead with high growth rates, before rates stabilized at higher than pre-pandemic levels in 2023 to 2025.
+From 2016 to 2018 hotel growth was relatively stable, before slightly dipping in 2019 and achieving no growth in 2020 due to the COVID-19 pandemic. 2021 and 2022 lead with high growth rates, before rates stabilized at higher than pre-pandemic levels in 2024 and 2025.
 
-First, we split our data into a training and testing set such that we can later run a prediction against the model, and validate our outcomes. We will be using a split of 70% (training) and 30% (testing).
-
-```{r glm_train_test, echo=TRUE}
+```{r glm_train_test, include=FALSE}
 set.seed(10)
 glm_sample_rows = sample.int(nrow(hotel), floor(0.7 * nrow(hotel)))
 glm_train_dataset = hotel[glm_sample_rows, ]   
@@ -615,7 +615,7 @@ glm_test_dataset = hotel[-glm_sample_rows, ]
 
 ```
 
-Next, we will construct a binomial GLM Model to find factors that contribute to this growth. Note that we do not include `origin_country`, which shares a collinear relationship with relative income (`rel_income`), and as such, does not contribute additional information.
+Next, we will construct a binomial GLM Model to find factors that contribute to this growth. We do not include `origin_country`, which shares a collinear relationship with relative income (`rel_income`), and as such, does not contribute additional information.
 
 ```{r glm_model}
 ##not sure how many vars you can include in one of these
@@ -630,27 +630,29 @@ glm.growth = glm(growth ~
 summary(glm.growth)
 ```
 
-Through the model summary call, four of five economic indicators (`gdp_growth_origin`, `real_fx_index`, `rel_income`, & `origin_groupfar`) showed statistical significance p\< 0.05.
+Through the model summary call, four of five predictors (`gdp_growth_origin`, `real_fx_index`, `rel_income`, & `origin_groupfar`) showed statistical significance (p\< 0.05).
 
 ```{r glm_coef_table, echo=FALSE}
 
 coef_table = data.frame(
   "Variable" = colnames(glm.growth$model)[-1][-4],
   Coefficient = coef(glm.growth)[-1][-4],
-  "Odds" = exp(coef(glm.growth)[-1][-4]),
-  "Odds_Percent_Increase" = (exp(coef(glm.growth)[-1][-4])-1) *100,
+  "Odds_Ratio" = exp(coef(glm.growth)[-1][-4]),
+  "Change_in_Odds_(percent)" = (exp(coef(glm.growth)[-1][-4])-1) *100,
   row.names   = NULL
 )
 #coef_table
 
 knitr::kable(coef_table, digits = 3,
+             col.names = c("Variable", "Coefficient", 
+                           "Odds Ratio", "Change in Odds (%)"),
              caption = "Factors Contributing to YoY Hotel Growth")
 
 ```
 
 The `odds` column represents the exponentially transformed coefficient, where a single unit increase in the predictive variable creates an increase in the odds of hotels having growth from any particular origin market. `Odds_Percent_Increase` represents the percent increase on growth if the predictive value were to change.
 
-In this model, `rel_income` shows the highest odds by a significant margin, followed by `gpd_growth_origin`, while `real_fx_index` slightly reduces growth, and `visa_required` being true reduces growth.
+In this model, `rel_income` shows a large change in increased growth odds, followed by `gdp_growth_origin`, while `real_fx_index` slightly reduces growth. *far* `orign_group` are less likely to grow than *near* markets. Note that predictors are not in the same units, and as such, can not be directly compared to each other.
 
 ```{r glm_median_countries, include=FALSE}
 ## this block does not print in the knitted version, just for calculation & transparency
@@ -664,11 +666,11 @@ indian_growth
 indian_total
 ```
 
-Relative income, which is defined as any countries' median income compared to the Swiss income (controlled for exchange rates and year), is an interesting factor to review in this model, as the countries selected in this analysis all have lower incomes than Switzerland. While certain developed nations have higher relative income, India has a relative income to Switzerland of just `r round(indian_median, 2)`% (median) across the measured time period. Even despite the low relative income, the Indian tourism market has found growth in `r round(indian_growth/indian_total*100, 2)`% of the month-year-canton combinations.
+Relative income, which is defined as any countries' GDP per capita compared to the Swiss GDP per capita (adjusted for price levels), is an interesting factor to review in this model, as the countries selected in this analysis all have lower incomes than Switzerland. While certain developed nations have higher relative income, India has a relative income to Switzerland of just `r round(indian_median*100, 2)`% (median) across the measured time period. Even despite the low relative income, the Indian tourism market has found growth in `r round(indian_growth/indian_total*100, 2)`% of the month-year-canton combinations.
 
 ### Predicting Growth from Origin Country GDP Growth
 
-In the following scenario, we present a highly simplified model which only looks at one factor: does real GDP growth in an origin market drive growth in that customer segment for Swiss hotels. The aim to to provide a simple, highly interpretable model which any hotel manager to view, to decide which markets they should prioritize in their marketing efforts. This model does not represent or consider the effects from other variables present in the outstanding dataset.
+In the following scenario, we present a highly simplified model which only looks at one factor: does real GDP growth in an origin market drive growth in that customer segment for Swiss hotels. The aim to to provide a simple, highly interpretable model which any hotel manager to decide which markets they should prioritize in their marketing efforts. This model does not represent or consider the effects from other variables present in the outstanding dataset.
 
 ```{r glm_gdp_model}
 glm.growth_origin = glm(growth~gdp_growth_origin, data = glm_train_dataset, family = 'binomial')
@@ -687,7 +689,7 @@ plot(glm_train_dataset$gdp_growth_origin,
      col = rgb(0, 0, 0, 0.3),
      xlab = "Origin Country GDP Growth (%)", 
      ylab = "Growth in Swiss Hotels")
-title("Visitors come to Switzerland when their Country is Growing")
+title("Probability of growth in arrivals vs. origin GDP growth")
 
 ord = order(glm_train_dataset$gdp_growth_origin)
 lines(
@@ -718,9 +720,25 @@ print(paste("Origin GPD Growth at 50%:", round(-b[1] / b[2], 3),
 
 ```
 
-While looking at the chart, it may seem like there is not a large impact of origin country GDP growth on resulting growth among Swiss hotels for visitors from that particular country. For a 50% chance in hotel growth, the corresponding country shows growth of -0.038%. Reviewing the coefficient of the GLM Binomial model, once transformed by the exponential, yields 1.219. This can be interpreted that a one percent increase in the GDP of the origin country, adds 21.9% increase in likelihood of growth of overnight stays by visitors of that particular country.
+For a 50% chance in hotel growth, the corresponding country shows growth of -0.038%. Reviewing the coefficient of the GLM Binomial model, once transformed by the exponential, yields 1.219. This can be interpreted that a one additional percentage point increase in the GDP of the origin country, adds 21.9% increase in likelihood of growth of overnight stays by visitors of that particular country.
 
-Hotel management staff should focus on attracting visitors from markets which are growing, even if at near zero (or even slightly negative) rates. Additionally, there is higher growth likelihoods which can be found by the hotels if they focus on attracting markets which are experiencing higher rates of growth. As such, managers should also consider what the growth rate of any country is when making decisions on which nationalities to market towards.
+When comparing the simplified GLM against the more complex GLM (which fits all economic predictors), we find that the simple model under-represents the extent to which origin GDP growth is a factor in hotel stay growths. The complex model is fitted with more context, and likely represents a more realistic perspective.
+
+```{r}
+
+coef_table = data.frame(
+  "Model" = c("Simple Model", "Complex Model"),
+  "Odds_Ratio" = c(1.219, 1.325),
+  "Change_in_Odds" = c(21.9, 32.5),
+  row.names = NULL
+)
+
+knitr::kable(coef_table, digits = 3,
+             col.names = c("Model", "Odds Ratio", "Change in Odds (%)"),
+             caption = "Simple vs. Complex model, only origin GDP growth")
+```
+
+Hotel management staff should focus on attracting visitors from markets which are growing, even if at near zero (or even slightly negative) rates. Additionally, there is higher growth likelihoods if hotels focus on attracting markets which are experiencing higher rates of growth. As such, managers should consider the growth rate of any country as one of the many factors which they use to determine which nationalities to market towards.
 
 ## Support Vector Machine
 
@@ -762,7 +780,7 @@ The five predictors only change between origin countries and years, but do not d
 We compare three SVMs with 10-fold cross-validation on the training set. `tune()` fits each model for every combination of the values in `ranges` and keeps the one with the lowest CV error, meaning the share of misclassified rows. The same seed before each `tune()` gives the same folds, so models are compared on the same data.
 
 - **SVM 1, linear kernel:** a straight boundary, like the GLM. The cost `C` is tuned and a large `C` makes every margin violation expensive, with a narrow margin, few support vectors and risk of overfitting. A small `C` gives a wide margin and a simpler model.
-- **SVM 2, radial kernel:** a curved boundary, with `C` and `gamma` are tuned together. A large gamma means each support vector only influences rows very close to it, which allows a very wiggly boundary.
+- **SVM 2, radial kernel:** a curved boundary, with `C` and `gamma` tuned together. A large gamma means each support vector only influences rows very close to it, which allows a very wiggly boundary.
 - **SVM 3, radial kernel + canton:** canton is the only predictor that changes within a market and year, so it could separate cantons that the other predictors cannot.
 
 ```{r svm-tune, cache = TRUE}
@@ -793,13 +811,13 @@ The CV accuracy is defined as: $$accuracy = 1-error$$
 
 - **SVM 1** reaches a CV accuracy of `r round(100 * (1 - tune.lin$best.performance))`%, only a little above always guessing "growth". `r svm.lin$tot.nSV` of the `r nrow(svm.train)` training rows (`r round(100 * svm.lin$tot.nSV / nrow(svm.train))`%) are support vectors. Most rows lie on or within the margin: growth and decline rows overlap strongly and a straight boundary cannot separate them.
 - **SVM 2** is clearly the best (`r round(100 * (1 - tune.rad$best.performance))`%). It needs a large gamma (`r tune.rad$best.parameters$gamma`), meaning a very wiggly boundary. With only `r n.cells` predictor values, this lets the SVM recognise each market-year and predict what most cantons did in it. It learns which market-years grew.
-- **SVM 3** is worse than SVM 2 (`r round(100 * (1 - tune.can$best.performance))`%). Canton adds 25 dummy variables but whether a market grows in a given year is similar across cantons, as a result, this is not a good predictor of growth.
+- **SVM 3** is worse than SVM 2 (`r round(100 * (1 - tune.can$best.performance))`%). Canton adds 25 dummy variables but whether a market grows in a given year is similar across cantons, as a result, Canton is not a good predictor of growth.
 
 SVM 2 is our final SVM. Its best `C` (`r tune.rad$best.parameters$cost`) is at the edge of the grid and, since a large `C` means a narrower margin and more risk of overfitting, we do not tune further.
 
 ### Interpretation
 
-The two plots below show the boundary of SVM 1 and SVM 2 for GDP growth and exchange rate. The SVM uses five predictors, so for a two dimensional plot relative income, no visa and near market are fixed at median values. Crosses are support vectors, circles the other rows and the colour of the area is the predicted class.
+The two plots below show the boundary of SVM 1 and SVM 2 for GDP growth and exchange rate. The SVM uses five predictors, so for a two dimensional plot relative income is fixed at median values, while no visa and near market are set as defaults. Crosses are support vectors, circles the other rows and the colour of the area is the predicted class.
 
 ```{r svm-regions, fig.height = 5, fig.show = "hold", out.width = "50%"}
 slice.typ <- list(rel_income    = median(svm.train$rel_income),
@@ -864,7 +882,7 @@ knitr::kable(
       100 * confusion.matrix.lin$byClass["Specificity"],
       100 * confusion.matrix.rad$byClass["Specificity"],
       100 * confusion.matrix.glm$byClass["Specificity"],
-      NA
+      0.000
     )
   ),
   digits = 1,
@@ -894,13 +912,11 @@ data.frame(year     = svm.test$year,
   labs(x = NULL, y = "Share of rows with growth", colour = NULL, linetype = NULL)
 ```
 
-Both models predict the growth crash of 2020, when GDP fell in every origin country. During the Covid recovery period, GLM predicts growth everywhere in 2021, when only about 60% of rows grew, and is noticably incorrect from 2023 on. The SVM follows the observed line closely in 2021 and 2022 but moves away from it from 2023 on. In 2024 and 2025 both models again predict growth for about 90 % of rows or more, while only about 65% grew.
+Both models predict the growth crash of 2020, in which GDP fell in every origin country. During the Covid recovery period, GLM predicts growth everywhere in 2021, when only about 60% of rows grew, and is noticeably incorrect from 2023 on. The SVM follows the observed line closely in 2021 and 2022 but moves away from it from 2023 on. In 2024 and 2025 both models again predict growth for about 90 % of rows or more, while only about 65% grew.
 
-This inaccuracy is likely as a result of the model inputs: when training the models, Canton was not a predictor variable, but is a relevant metric that
+This inaccuracy is likely as a result of the model inputs: when training the models, Canton was not a predictor variable, but is a relevant metric that should be considered. This is a limit of the predictors, since none of them vary between cantons. Within one market and year, some cantons grow and others decline, but they all have the same inputs, so a model can only predict the majority outcome across all cantons.
 
-This is a limit of the predictors. Within one market and year the cantons split and since all of them get the same input, a model can only predict what most of them did.
-
-So the SVM's advantage does not come from a better economic rule. It recognises each market-year from its unique combination of GDP growth, exchange rate and income, and learns what happened in it.
+The SVM's advantage does not come from a better economic rule. Rather, it recognises each market-year from its unique combination of GDP growth, exchange rate and income, and learns what happened in it.
 
 ### Cross-validation
 
@@ -986,7 +1002,7 @@ For future years no model beats always guessing "growth" (`r round(100 * acc.t[1
 In summary:
 
 - The radial SVM classifies growth clearly better than the GLM on market-years it has seen, both on the test set and in all 10 CV folds.
-- For predicting future growth years, neither the SVM nor the GLM predicts the direction of growth better than always guessing "growth". Whether a market grows is more influenced by the unpredictable events such as covid - economic indicators generally move together with such shocks (ie. GDP fell in 2020. In normal years, differences in growth are primarily explainable by Canton.
+- For predicting future growth years, neither the SVM nor the GLM predicts the direction of growth better than always guessing "growth". Whether a market grows is more influenced by unpredictable events such as covid. Economic indicators generally move together with such shocks (ie. GDP fell in 2020).
 - For the agency, the GLM remains the model to best explain growth, since its coefficients can be easily read, while both GLM and SVM models show that GDP growth, exchange rate and income alone are not enough to forecast it.
 
 ## Artificial Neural Network
@@ -1133,7 +1149,7 @@ knitr::kable(ann.effects, digits = 1,
              caption = "ANN: average % change in arrivals, near and far markets")
 ```
 
-The network agrees with the LM on the pattern: covid hit far markets much harder than near markets (`r round(ann.effects["during covid", "far"])` % against `r round(ann.effects["during covid", "near"])` % during covid), and after covid far markets are still much further below the pre-covid level than near markets (`r round(ann.effects["post covid", "far"])` % against `r round(ann.effects["post covid", "near"])` %). The sizes are different, however, especially for near markets after covid, where LM 2 gives `r round(effects["Post covid, near markets", 2])` %. In LM 2 the covid periods are shifts away from a straight yearly trend of about `r round(effects["Year (+1)", 2])` % per year. The network has no straight trend: it can bend the effect of `year` itself, so part of the covid drop and recovery is carried by `year` and not by `covid_period`. Setting a pre-covid row to "post" is also a combination the network never saw. We therefore read the network's covid effects for the difference between near and far markets, not for their exact size. For the agency, both models say that far markets are where most of the lost demand still is.
+The network agrees with the LM on the pattern: covid hit far markets much harder than near markets (`r round(ann.effects["during covid", "far"])` % against `r round(ann.effects["during covid", "near"])` % during covid), and after covid far markets are still much further below what the model predicts without covid (`r round(ann.effects["post covid", "far"])` % against `r round(ann.effects["post covid", "near"])` %). The sizes are different, however, especially for near markets after covid, where LM 2 gives `r round(effects["Post covid, near markets", 2])` %. In LM 2 the covid periods are shifts away from a straight yearly trend of about `r round(effects["Year (+1)", 2])` % per year. The network has no straight trend: it can bend the effect of `year` itself, so part of the covid drop and recovery is carried by `year` and not by `covid_period`. Setting a pre-covid row to "post" is also a combination the network never saw. We therefore read the network's covid effects for the difference between near and far markets, not for their exact size. For the agency, both models say that far markets are where most of the lost demand still is.
 
 The exchange-rate effect is `r round(ann.effects["fx index +1", "near"], 1)` % (near) and `r round(ann.effects["fx index +1", "far"], 1)` % (far) per index point. It is negative, as in the LM, where it was not significant: a stronger origin currency does not bring more visitors. The GAM instead found a modest rising curve for far markets, but noted that it may reflect the slow post-covid recovery of markets whose currencies lost value. Within a market the exchange rate moves together with other things over time, such as covid and travel trends, so none of the three models gives a clear price effect, and we read the exchange rate as an association only.
 
@@ -1189,7 +1205,7 @@ fit_ann_g <- function(X.train, y.train, size) {
 }
 ```
 
-We compare 2, 5 and 10 hidden units for both input sets with 10-fold CV. The comparison also includes the binomial GLM, which is the same model configuration as above, fitted on the same folds, and a baseline rule which always guesses "growth". Growth occured in `r round(100 * mean(yg))` % of the rows, so this rule is already correct `r round(100 * mean(yg))` % of the time. We report accuracy (where values $\ge$ 0.5 represent growth) and log-loss, which measures how good the predicted probabilities are (lower is better).
+We compare 2, 5 and 10 hidden units for both input sets with 10-fold CV. The comparison also includes the binomial GLM, which is the same model configuration as above, fitted on the same folds, and a baseline rule which always guesses "growth". Growth occurred in `r round(100 * mean(yg))` % of the rows, so this rule is already correct `r round(100 * mean(yg))` % of the time. We report accuracy (where values $\ge$ 0.5 represent growth) and log-loss, which measures how good the predicted probabilities are (lower is better).
 
 ```{r annG-cv, cache = TRUE}
 set.seed(10)
@@ -1243,11 +1259,11 @@ best.g      <- which.max(cv.growth$accuracy)
 best.size.g <- sizes.g[which.max(cv.growth$accuracy[6:8])]
 ```
 
-With only the economic predictors, the network is slightly more accruate than the GLM (`r round(100 * max(cv.growth$accuracy[3:5]))` % against `r round(100 * cv.growth$accuracy[2])` % accuracy), as the ANN can combine the predictors in a non-linear way. Adding the spatial and time-based predictors returns higher accuracy: the best model is the **full** network with `r best.size.g` hidden units (`r round(100 * cv.growth$accuracy[best.g])` % accuracy, lowest log-loss).
+With only the economic predictors, the network is slightly more accurate than the GLM (`r round(100 * max(cv.growth$accuracy[3:5]))` % against `r round(100 * cv.growth$accuracy[2])` % accuracy), as the ANN can combine the predictors in a non-linear way. Adding the spatial and time-based predictors returns higher accuracy: the best model is the **full** network with `r best.size.g` hidden units (`r round(100 * cv.growth$accuracy[best.g])` % accuracy, lowest log-loss).
 
-Larger networks get worse performance, especially on log-loss: with 10 hidden units, the network provides extrememe probabilities (close to 0 or 1) which are incorrect. This is a sign of overfitting. Like SVM 2, the full network gains predictive power as it has access to year and market predictors.
+For full inputs, larger networks get worse performance, especially on log-loss: with 10 hidden units, the network provides extreme probabilities (close to 0 or 1) which are incorrect. This is a sign of overfitting. Like SVM 2, the full network gains predictive power as it has access to year and market predictors.
 
-Similar to the SVM models, we train on years 2016-2023 and predict years 2024-2025, using the same folds.
+Similar to the SVM models, we train on years 2016-2023 and predict years 2024-2025, using the same split.
 
 ```{r annG-time, cache = TRUE}
 train.g <- hotel.g$year <= 2023
@@ -1274,7 +1290,7 @@ knitr::kable(data.frame(Accuracy = acc.g.t), digits = 3,
              caption = "Growth: train 2016-2023, test 2024-2025")
 ```
 
-For new years, no network beats always guessing "growth" (`r round(100 * acc.g.t[1])` %). The full ANN performs the same as its economics focused counterpart `r ifelse(acc.g.t["ANN full"] < acc.g.t[1], "worse", "no better")` (`r round(100 * acc.g.t["ANN full"])` %). This is the same result as for the SVM: what the network learned about past market-years does not carry over to predicting new years.
+For new years, no network beats always guessing "growth" (`r round(100 * acc.g.t[1])` %). The full ANN performs no better than its economics-focused counterpart (both `r round(100 * acc.g.t["ANN Full"])` %). This is the same result as for the SVM: what the network learned about past market-years does not carry over to predicting new years.
 
 ```{r annG-final, cache = TRUE}
 set.seed(10)
@@ -1294,22 +1310,20 @@ gdp.effect <- 100 * tapply(predict_growth(d.up) - predict_growth(d.dn),
                            hotel.g$origin_group, mean)
 ```
 
-As with the ANN trained on arrivals data, we read an effect by changing one input and holding all else constant. One more percentage point of GDP growth in the origin country raises the probability of growth by `r round(gdp.effect["near"], 1)` percentage points for near markets and `r round(gdp.effect["far"], 1)` for far markets. This agrees with the GLM: an odds ratio of approximately 1.2 is roughly +5 percentage points when the probability is around 60 %. For the agency, markets whose economy is growing are more likely to send more visitors, but the year (covid and the recovery after it) matters much more than any single economic indicator, and, as with the GLM and the SVM, the network cannot forecast growth for a new year.
+As with the ANN trained on arrivals data, we read an effect by changing one input and holding all else constant. One more percentage point of GDP growth in the origin country raises the probability of growth by `r round(gdp.effect["near"], 1)` percentage points for near markets and `r round(gdp.effect["far"], 1)` for far markets. This agrees with the single predictor GLM: an odds ratio of approximately 1.2 is roughly +5 percentage points when the probability is around 60 %. For the agency, markets whose economy is growing are more likely to send more visitors, but the year (covid and the recovery after it) matters much more than any single economic indicator, and, as with the GLM and the SVM, the network cannot forecast growth for a new year.
 
 # Conclusion
 
-- Model Comparisons for predictions:
+For comparing the predictive performance of different models, we find that:
 
-  - **LM vs. GAM for log(arrivals)** - when comparing the linear and non-linear models for predicting arrivals, a GAM model which additionally considers origin markets, years, and exchange rates exhibits higher performance than a comparable linear model on a 10-fold cross validation scheme. However, for predicting arrivals in new, unseen years, the linear model better (RMSE 0.793 vs. 0.949).
+**LM vs. GAM for log(arrivals)** - when comparing the linear and non-linear models for predicting arrivals, a GAM model which additionally considers origin markets, years, and exchange rates exhibits higher performance than a comparable linear model on a 10-fold cross validation scheme. However, for predicting arrivals in new, unseen years, the linear model is better (RMSE 0.793 vs. 0.949).
 
-  - **ANN vs. LM & GAM for log(arrivals)** - The ANN model outperforms both the linear model and the non-linear GAM model at predicting arrivals numbers. The most performant model has 15 hidden units and 0.1 decay values. Similarly, when training on 2016-2023, and predicting arrivals for 2024-2025, the ANN shows the lowest error, followed by the linear model and the GAM, respectively.
+**ANN vs. LM & GAM for log(arrivals)** - The ANN model outperforms both the linear model and the non-linear GAM model at predicting arrivals numbers. The most performant model has 15 hidden units and a decay of 0.1. Similarly, when training on 2016-2023, and predicting arrivals for 2024-2025, the ANN shows the lowest error, followed by the linear model and the GAM, respectively.
 
-  - **GLM vs. SVM vs. ANN for growth** - When predicting growth, an SVM model using a non-radial kernel performs better than a linear kernel. When comparing across models, the SVM radial outperforms the GLM and all ANN models at a 75% accuracy. Models offer poor accuracy when predicting years of decline with a high of 42% (GLM radial model). However, it is noteworthy that just guessing 'growth' for each market x year x canton combination performs well at 60% accuracy but is outperformed by every model by at least 7 percentage points.
+**GLM vs. SVM vs. ANN for growth** - When predicting growth, an SVM model using a radial kernel performs better than a linear kernel. When comparing across models, the SVM radial has the highest accuracy in 10-fold cross-validation (74%), just ahead of the best ANN (73%) and clearly ahead of the GLM (68%). Models offer poor accuracy when predicting years of growth decline with a high of 42% (SVM radial model). However, it is noteworthy that just guessing 'growth' for each market x year x canton combination performs well at 60% accuracy but is outperformed by every model by at least 7 percentage points in cross-validation. For predicting new, unseen years, no model beats always picking growth.
 
-- Insights on the Swiss hotel industry for the Agency:
+As general insights on the Swiss hotel industry for the Agency, we find that visitors from *near* markets are more important contributors than visitors from *far* markets. This is particularly exaggerated during international macroeconomic changes such as Covid-19 pandemic. *Far* markets are predominantly over-represented in existing popular tourist destinations such as Berner Oberland, Lake Lucerne, and major cities. In other destinations, there still lies potential to attract customers from far markets.
 
-  - In general, visitors from near markets are more important contributors. This is particularly exaggerated during international macroeconomic changes such as Covid-19 pandemic. *Far* markets are predominantly over-represented in existing popular tourist destinations such as Berner Oberland, Lake Lucerne, and major citites. In other destinations, there still lies potential to attract customers from far markets.
+Secondly, arrivals from countries with higher incomes were more likely to grow - this is understandable considering the high relative cost of Swiss travel. To a lesser extent, markets with growing domestic GDP are increasingly becoming larger markets. This can be seen through the growth of Indian and Chinese wealth allowing higher amounts of the population to travel. As these two economies in particular develop further, an increasingly large population will unlock the economic means to travel to Switzerland.
 
-  - To find growing market segments, countries with higher incomes are significantly more likely to travel to Switzerland - this is understandable considering the high relative cost of Swiss travel. To a lesser extent, markets with growing domestic GDP are increasingly becoming larger markets. This can be seen through the growth of Indian and Chinese wealth allowing higher amounts of the population to travel. As these two economies in particular develop further, an increasingly large population will unlock the economic means to travel to Switzerland.
-
-  - Covid and its recovery are a major factor playing into year over year differences in the market. It is of course impossible to know when global events such as the pandemic are to occur, but the hotelling agency should be aware in the future, that large, global economic events are likely to drive changes in consumer demand.
+Lastly, covid and its recovery are a major factor playing into year-over-year differences in the market. It is of course impossible to know when global events such as the pandemic are to occur, but the hotelling agency should be aware that global economic events are likely to drive changes in consumer demand.
